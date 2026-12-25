@@ -54,11 +54,17 @@ export type HoverConfig = {
 }
 
 export type SwipeConfig = {
+	Threshold: number?,
+	MaxTime: number?,
+	Direction: (SwipeDirection | {SwipeDirection})?,
+	Priority: number?,
 	CanBegin: ((Position: Vector2) -> boolean)?,
 	Button: Enum.UserInputType?,
 }
 
 export type PanConfig = {
+	KeepInView: boolean?,
+	Priority: number?,
 	CanBegin: ((Position: Vector2) -> boolean)?,
 	Radius: (number | Vector2 | {number})?,
 	ReturnToCenter: boolean?,
@@ -87,6 +93,7 @@ export type PanHandle = {
 }
 
 export type DragConfig = {
+	Priority: number?,
 	Momentum: boolean?,
 	Friction: number?,
 	CanBegin: ((Position: Vector2) -> boolean)?,
@@ -101,6 +108,9 @@ export type DragConfig = {
 }
 
 export type ZoomConfig = {
+	MinZoom: number?,
+	MaxZoom: number?,
+	ZoomStep: number?,
 	KeepInView: boolean?,
 	Overscroll: number?,
 	Rotate: boolean?,
@@ -128,6 +138,9 @@ export type ZoomHandle = {
 export type ResizeEdge = "Right" | "Left" | "Top" | "Bottom" | "TopLeft" | "TopRight" | "BottomLeft" | "BottomRight"
 
 export type ResizeConfig = {
+	MinSize: (Vector2 | () -> Vector2)?,
+	MaxSize: (Vector2 | () -> Vector2)?,
+	Priority: number?,
 	Snap: number?,
 	CanBegin: ((Position: Vector2) -> boolean)?,
 	Edge: ResizeEdge?,
@@ -138,6 +151,7 @@ export type ResizeConfig = {
 }
 
 export type RotateConfig = {
+	Priority: number?,
 	CanBegin: ((Position: Vector2) -> boolean)?,
 	MinAngle: number?,
 	MaxAngle: number?,
@@ -165,6 +179,7 @@ export type TwoFingerPanConfig = {
 export type LongPressCallback = (Count: number, Position: Vector2, IsPress: boolean, IsCancel: boolean, IsRelease: boolean) -> ()
 
 export type LongPressConfig = {
+	Priority: number?,
 	CanBegin: ((Position: Vector2) -> boolean)?,
 	HoldTime: number?,
 	MoveTolerance: number?,
@@ -189,16 +204,16 @@ export type DoubleTapConfig = {
 
 export type UIGesture = {
 	MakeDraggable: (Self: UIGesture, Main: GuiObject, Handle: GuiObject?, Fn: DragCallback?, Config: DragConfig?) -> GestureHandle,
-	MakeResizeable: (Self: UIGesture, Main: GuiObject, Handle: GuiObject?, MinSize: (Vector2 | () -> Vector2)?, MaxSize: (Vector2 | () -> Vector2)?, Fn: ResizeCallback?, Config: ResizeConfig?) -> GestureHandle,
-	MakeSwipeable: (Self: UIGesture, Main: GuiObject, Handle: GuiObject?, Callback: SwipeCallback?, Threshold: number?, MaxTime: number?, Direction: (SwipeDirection | {SwipeDirection})?, Config: SwipeConfig?) -> GestureHandle,
+	MakeResizeable: (Self: UIGesture, Main: GuiObject, Handle: GuiObject?, Fn: ResizeCallback?, Config: ResizeConfig?) -> GestureHandle,
+	MakeSwipeable: (Self: UIGesture, Main: GuiObject, Handle: GuiObject?, Fn: SwipeCallback?, Config: SwipeConfig?) -> GestureHandle,
 	MakeRotatable: (Self: UIGesture, Main: GuiObject, Handle: GuiObject?, Fn: RotateCallback?, Config: RotateConfig?) -> RotateHandle,
-	MakeZoomable: (Self: UIGesture, Main: GuiObject, Handle: GuiObject, MinZoom: number?, MaxZoom: number?, ZoomStep: number?, Fn: ZoomCallback?, Config: ZoomConfig?) -> ZoomHandle,
+	MakeZoomable: (Self: UIGesture, Main: GuiObject, Handle: GuiObject, Fn: ZoomCallback?, Config: ZoomConfig?) -> ZoomHandle,
 	MakePannable: (Self: UIGesture, Main: GuiObject, Handle: GuiObject?, Fn: PanCallback?, Config: PanConfig?) -> PanHandle,
-	MakeHoverable: (Self: UIGesture, Main: GuiObject, Handle: GuiObject?, Callback: HoverCallback, Config: HoverConfig?) -> GestureHandle,
-	MakeLongPressable: (Self: UIGesture, Main: GuiObject, Handle: GuiObject?, Callback: LongPressCallback, Config: LongPressConfig?) -> GestureHandle,
-	MakeDoubleTappable: (Self: UIGesture, Main: GuiObject, Handle: GuiObject?, Callback: DoubleTapCallback, Config: DoubleTapConfig?) -> GestureHandle,
+	MakeHoverable: (Self: UIGesture, Main: GuiObject, Handle: GuiObject?, Fn: HoverCallback, Config: HoverConfig?) -> GestureHandle,
+	MakeLongPressable: (Self: UIGesture, Main: GuiObject, Handle: GuiObject?, Fn: LongPressCallback, Config: LongPressConfig?) -> GestureHandle,
+	MakeDoubleTappable: (Self: UIGesture, Main: GuiObject, Handle: GuiObject?, Fn: DoubleTapCallback, Config: DoubleTapConfig?) -> GestureHandle,
 	MakeTwoFingerRotatable: (Self: UIGesture, Main: GuiObject, Handle: GuiObject?, Fn: RotateCallback?, Config: RotateConfig?) -> RotateHandle,
-	MakeTwoFingerTappable: (Self: UIGesture, Main: GuiObject, Handle: GuiObject?, Callback: TwoFingerTapCallback, Config: TwoFingerTapConfig?) -> GestureHandle,
+	MakeTwoFingerTappable: (Self: UIGesture, Main: GuiObject, Handle: GuiObject?, Fn: TwoFingerTapCallback, Config: TwoFingerTapConfig?) -> GestureHandle,
 	MakeTwoFingerPannable: (Self: UIGesture, Main: GuiObject, Handle: GuiObject?, Fn: TwoFingerPanCallback?, Config: TwoFingerPanConfig?) -> GestureHandle,
 }
 
@@ -414,6 +429,96 @@ local function RemoveTouch(Touches, Input, OnEnd, OnFocus)
 	return true
 end
 
+local function RotateVector(Vector, Degrees)
+	if Degrees == 0 then
+		return Vector
+	end
+
+	local Cos, Sin = math.cos(math.rad(Degrees)), math.sin(math.rad(Degrees))
+
+	return Vector2New(Vector.X * Cos - Vector.Y * Sin, Vector.X * Sin + Vector.Y * Cos)
+end
+
+local function GetParentRotation(Node)
+	return if Node.Parent and Node.Parent:IsA("GuiObject") then Node.Parent.AbsoluteRotation else 0
+end
+
+local function GetExtent(Size, Degrees)
+	local Cos, Sin = MathAbs(math.cos(math.rad(Degrees))), MathAbs(math.sin(math.rad(Degrees)))
+
+	return Vector2New(Size.X * Cos + Size.Y * Sin, Size.X * Sin + Size.Y * Cos)
+end
+
+local function GetBox(Gui)
+	local Extent = GetExtent(Gui.AbsoluteSize, Gui.AbsoluteRotation)
+
+	return Gui.AbsolutePosition + (Gui.AbsoluteSize - Extent) / 2, Extent
+end
+
+local Claims = {}
+
+local function Claim(Input, Priority, Cancel, Handle)
+	if not Priority then
+		return true
+	end
+
+	local Entry = Claims[Input]
+
+	if Entry then
+		if Entry.Cancel == Cancel then
+			return true
+		end
+
+		if Priority <= Entry.Priority or OsClock() - Entry.Time > 0.02 then
+			return false
+		end
+
+		local Previous = Entry.Cancel
+		Entry.Cancel = Cancel
+		Entry.Priority = Priority
+		Previous()
+
+		return true
+	end
+
+	Entry = { Cancel = Cancel, Priority = Priority, Time = OsClock() }
+	Claims[Input] = Entry
+
+	local Scrolls = {}
+	local Node = Handle.Parent
+
+	while Node do
+		if Node:IsA("ScrollingFrame") and Node.ScrollingEnabled then
+			Node.ScrollingEnabled = false
+			TableInsert(Scrolls, Node)
+		end
+
+		Node = Node.Parent
+	end
+
+	local function Free(Ended)
+		if Ended and Ended ~= Input then return end
+
+		Detach(EndHub, Free)
+		Detach(FocusHub, Free)
+
+		task.defer(function()
+			if Claims[Input] == Entry then
+				Claims[Input] = nil
+			end
+
+			for _, Scroll in Scrolls do
+				Scroll.ScrollingEnabled = true
+			end
+		end)
+	end
+
+	Attach(EndHub, Free)
+	Attach(FocusHub, Free)
+
+	return true
+end
+
 function UIGesture:MakeDraggable(Main, Handle, Fn, Config)
 	Main, Handle = Setup("Draggable", Main, Handle)
 
@@ -422,7 +527,7 @@ function UIGesture:MakeDraggable(Main, Handle, Fn, Config)
 	local Bounds = Config.Bounds or "Screen"
 	local Margin = Config.Margin or 60
 	local HoldTime = Config.HoldTime
-	local Threshold = Config.DragThreshold or (if HoldTime then 10 else 0)
+	local Threshold = Config.DragThreshold or (if HoldTime or Config.Priority then 10 else 0)
 
 	local LockAxis = Config.LockAxis
 	local Snap = Config.Snap
@@ -492,21 +597,21 @@ function UIGesture:MakeDraggable(Main, Handle, Fn, Config)
 		end
 	end
 
+	local Cancel
+
 	local function Activate(Position)
+		if not Claim(ActiveInput, Config.Priority, Self.Cancel, Handle) then
+			Cancel()
+			return
+		end
+
 		Pending = false
 		Dragging = true
 		Activated = true
 		DragStart = Position
 		StartPos = Main.Position
-		StartAbsPos = Handle.AbsolutePosition
+		StartAbsPos = GetBox(Handle)
 		DragScale = GetAncestorScale(Main.Parent)
-
-		local Left, Top, Right, Bottom = GetBounds(Bounds)
-
-		BoundMinX = Left + MathMin(0, Margin - Handle.AbsoluteSize.X)
-		BoundMinY = Top + MathMin(0, Margin - Handle.AbsoluteSize.Y)
-		BoundMaxX = MathMax(Right - Margin, Right - Handle.AbsoluteSize.X)
-		BoundMaxY = MathMax(Bottom - Margin, Bottom - Handle.AbsoluteSize.Y)
 
 		LastDelta = Vector2.zero
 		LastTime = OsClock()
@@ -516,26 +621,36 @@ function UIGesture:MakeDraggable(Main, Handle, Fn, Config)
 	end
 
 	local function Move(Delta)
-		local X = StartPos.X.Offset
-		local Y = StartPos.Y.Offset
+		local Left, Top, Right, Bottom = GetBounds(Bounds)
+		local _, Extent = GetBox(Handle)
+		local Angle = GetParentRotation(Main)
 
-		if LockAxis ~= "Y" then
-			X += (SafeClamp(StartAbsPos.X + Delta.X, BoundMinX, BoundMaxX) - StartAbsPos.X) / DragScale
+		BoundMinX = Left + MathMin(0, Margin - Extent.X)
+		BoundMinY = Top + MathMin(0, Margin - Extent.Y)
+		BoundMaxX = MathMax(Right - Margin, Right - Extent.X)
+		BoundMaxY = MathMax(Bottom - Margin, Bottom - Extent.Y)
 
-			if Snap then
-				X = StartPos.X.Offset + (SafeClamp(StartAbsPos.X + (MathRound(X / Snap) * Snap - StartPos.X.Offset) * DragScale, BoundMinX, BoundMaxX) - StartAbsPos.X) / DragScale
-			end
+		local function Limit(Local)
+			Local = Vector2New(if LockAxis == "Y" then 0 else Local.X, if LockAxis == "X" then 0 else Local.Y)
+
+			local Screen = RotateVector(Local, Angle)
+
+			return RotateVector(Vector2New(
+				if Screen.X == 0 then 0 else SafeClamp(StartAbsPos.X + Screen.X, BoundMinX, BoundMaxX) - StartAbsPos.X,
+				if Screen.Y == 0 then 0 else SafeClamp(StartAbsPos.Y + Screen.Y, BoundMinY, BoundMaxY) - StartAbsPos.Y
+			), -Angle)
 		end
 
-		if LockAxis ~= "X" then
-			Y += (SafeClamp(StartAbsPos.Y + Delta.Y, BoundMinY, BoundMaxY) - StartAbsPos.Y) / DragScale
+		local Result = Limit(RotateVector(Delta, -Angle))
 
-			if Snap then
-				Y = StartPos.Y.Offset + (SafeClamp(StartAbsPos.Y + (MathRound(Y / Snap) * Snap - StartPos.Y.Offset) * DragScale, BoundMinY, BoundMaxY) - StartAbsPos.Y) / DragScale
-			end
+		if Snap then
+			local X = if LockAxis == "Y" then 0 else (MathRound((StartPos.X.Offset + Result.X / DragScale) / Snap) * Snap - StartPos.X.Offset) * DragScale
+			local Y = if LockAxis == "X" then 0 else (MathRound((StartPos.Y.Offset + Result.Y / DragScale) / Snap) * Snap - StartPos.Y.Offset) * DragScale
+
+			Result = Limit(Vector2New(X, Y))
 		end
 
-		Main.Position = UDim2New(StartPos.X.Scale, X, StartPos.Y.Scale, Y)
+		Main.Position = UDim2New(StartPos.X.Scale, StartPos.X.Offset + Result.X / DragScale, StartPos.Y.Scale, StartPos.Y.Offset + Result.Y / DragScale)
 	end
 
 	local function OnMove(Input)
@@ -572,7 +687,7 @@ function UIGesture:MakeDraggable(Main, Handle, Fn, Config)
 		end
 	end
 
-	local function Cancel()
+	function Cancel()
 		Unhook(OnMove, OnEnd, Cancel)
 
 		if MomentumConn then
@@ -633,7 +748,7 @@ function UIGesture:MakeDraggable(Main, Handle, Fn, Config)
 	local function Land()
 		if Dragging and SnapToEdge and Bounds ~= "None" then
 			local Left, Top, Right, Bottom = GetBounds(Bounds)
-			local Position, Size = Main.AbsolutePosition, Main.AbsoluteSize
+			local Position, Size = GetBox(Main)
 			local ShiftX = if Position.X - Left <= Right - Position.X - Size.X then Left - Position.X else Right - Position.X - Size.X
 			local ShiftY = if Position.Y - Top <= Bottom - Position.Y - Size.Y then Top - Position.Y else Bottom - Position.Y - Size.Y
 
@@ -653,7 +768,8 @@ function UIGesture:MakeDraggable(Main, Handle, Fn, Config)
 				end
 			end
 
-			EdgeTarget = Main.Position + UDim2.fromOffset(ShiftX / DragScale, ShiftY / DragScale)
+			local Shift = RotateVector(Vector2New(ShiftX, ShiftY), -GetParentRotation(Main))
+			EdgeTarget = Main.Position + UDim2.fromOffset(Shift.X / DragScale, Shift.Y / DragScale)
 			EdgeTween = game:GetService("TweenService"):Create(Main, TweenInfo.new(0.15), { Position = EdgeTarget })
 			EdgeTween:Play()
 		end
@@ -726,13 +842,13 @@ function UIGesture:MakeDraggable(Main, Handle, Fn, Config)
 	return Bind(Self, Conn, Main, Handle)
 end
 
-function UIGesture:MakeResizeable(Main, Handle, MinSize, MaxSize, Fn, Config)
+function UIGesture:MakeResizeable(Main, Handle, Fn, Config)
 	Main, Handle = Setup("Resizeable", Main, Handle)
 
-	MinSize = MinSize or Vector2New(5, 5)
-	MaxSize = MaxSize or Vector2New(math.huge, math.huge)
-
 	Config = Config or {}
+
+	local MinSize = Config.MinSize or Vector2New(5, 5)
+	local MaxSize = Config.MaxSize or Vector2New(math.huge, math.huge)
 
 	local Edge = Config.Edge or "BottomRight"
 	local Bounds = Config.Bounds or "Screen"
@@ -755,7 +871,7 @@ function UIGesture:MakeResizeable(Main, Handle, MinSize, MaxSize, Fn, Config)
 	local Locked = false
 	local ActiveInput, DragInput, DragStart, StartSize, StartPos, StartAbsSize, StartAbsPos, AncestorScale, SizeScale, Ratio
 	local BoundLeft, BoundTop, BoundRight, BoundBottom
-	local Cos, Sin
+	local Cos, Sin, ShiftCos, ShiftSin
 
 	local OnEnd
 
@@ -768,6 +884,8 @@ function UIGesture:MakeResizeable(Main, Handle, MinSize, MaxSize, Fn, Config)
 		end
 
 		if Resizing and Input == DragInput then
+			BoundLeft, BoundTop, BoundRight, BoundBottom = GetBounds(Bounds)
+
 			local Delta = Input.Position - DragStart
 			Delta = Vector2New(Delta.X * Cos + Delta.Y * Sin, Delta.Y * Cos - Delta.X * Sin)
 			local Min = if type(MinSize) == "function" then MinSize() else MinSize
@@ -790,18 +908,31 @@ function UIGesture:MakeResizeable(Main, Handle, MinSize, MaxSize, Fn, Config)
 				ClampedAbsHeight = if SignY == 0 then StartAbsSize.Y else SafeClamp(StartAbsSize.Y + SignY * Delta.Y, Min.Y, MaxHeight)
 			end
 
-			if Snap then
-				if Ratio or SignX ~= 0 then
-					local Width = MathRound((StartSize.X.Offset + (ClampedAbsWidth - StartAbsSize.X) / SizeScale) / Snap) * Snap
-					ClampedAbsWidth = StartAbsSize.X + (Width - StartSize.X.Offset) * SizeScale
-					ClampedAbsWidth = if Ratio then SafeClamp(ClampedAbsWidth, MathMax(Min.X, Min.Y * Ratio), MathMin(MaxWidth, MaxHeight * Ratio)) else SafeClamp(ClampedAbsWidth, Min.X, MaxWidth)
+			local function Grid(Value, Start, Offset, Low, High)
+				local First = math.ceil((Offset + (Low - Start) / SizeScale) / Snap - 0.001)
+				local Last = math.floor((Offset + (High - Start) / SizeScale) / Snap + 0.001)
+
+				if First > Last then
+					return SafeClamp(Value, Low, High)
 				end
 
+				local Step = MathClamp(MathRound((Offset + (Value - Start) / SizeScale) / Snap), First, Last)
+
+				return Start + (Step * Snap - Offset) * SizeScale
+			end
+
+			if Snap then
 				if Ratio then
+					ClampedAbsWidth = Grid(ClampedAbsWidth, StartAbsSize.X, StartSize.X.Offset, MathMax(Min.X, Min.Y * Ratio), MathMin(MaxWidth, MaxHeight * Ratio))
 					ClampedAbsHeight = ClampedAbsWidth / Ratio
-				elseif SignY ~= 0 then
-					local Height = MathRound((StartSize.Y.Offset + (ClampedAbsHeight - StartAbsSize.Y) / SizeScale) / Snap) * Snap
-					ClampedAbsHeight = SafeClamp(StartAbsSize.Y + (Height - StartSize.Y.Offset) * SizeScale, Min.Y, MaxHeight)
+				else
+					if SignX ~= 0 then
+						ClampedAbsWidth = Grid(ClampedAbsWidth, StartAbsSize.X, StartSize.X.Offset, Min.X, MaxWidth)
+					end
+
+					if SignY ~= 0 then
+						ClampedAbsHeight = Grid(ClampedAbsHeight, StartAbsSize.Y, StartSize.Y.Offset, Min.Y, MaxHeight)
+					end
 				end
 			end
 
@@ -830,6 +961,18 @@ function UIGesture:MakeResizeable(Main, Handle, MinSize, MaxSize, Fn, Config)
 
 				ClampedAbsWidth = StartAbsSize.X + (ClampedAbsWidth - StartAbsSize.X) * Fraction
 				ClampedAbsHeight = StartAbsSize.Y + (ClampedAbsHeight - StartAbsSize.Y) * Fraction
+
+				if Snap and Fraction < 1 then
+					if SignX ~= 0 and ClampedAbsWidth > StartAbsSize.X then
+						ClampedAbsWidth = Grid(ClampedAbsWidth, StartAbsSize.X, StartSize.X.Offset, StartAbsSize.X, ClampedAbsWidth)
+					end
+
+					if Ratio then
+						ClampedAbsHeight = ClampedAbsWidth / Ratio
+					elseif SignY ~= 0 and ClampedAbsHeight > StartAbsSize.Y then
+						ClampedAbsHeight = Grid(ClampedAbsHeight, StartAbsSize.Y, StartSize.Y.Offset, StartAbsSize.Y, ClampedAbsHeight)
+					end
+				end
 			end
 
 			local AbsDeltaX = ClampedAbsWidth - StartAbsSize.X
@@ -848,9 +991,9 @@ function UIGesture:MakeResizeable(Main, Handle, MinSize, MaxSize, Fn, Config)
 
 			Main.Position = UDim2New(
 				StartPos.X.Scale,
-				StartPos.X.Offset + (ShiftX * Cos - ShiftY * Sin + (Anchor.X - 0.5) * AbsDeltaX) / AncestorScale,
+				StartPos.X.Offset + (ShiftX * ShiftCos - ShiftY * ShiftSin + (Anchor.X - 0.5) * AbsDeltaX) / AncestorScale,
 				StartPos.Y.Scale,
-				StartPos.Y.Offset + (ShiftX * Sin + ShiftY * Cos + (Anchor.Y - 0.5) * AbsDeltaY) / AncestorScale
+				StartPos.Y.Offset + (ShiftX * ShiftSin + ShiftY * ShiftCos + (Anchor.Y - 0.5) * AbsDeltaY) / AncestorScale
 			)
 		end
 	end
@@ -870,6 +1013,8 @@ function UIGesture:MakeResizeable(Main, Handle, MinSize, MaxSize, Fn, Config)
 		if Resizing or Locked or not IsPress(Input, Config.Button) then return end
 		if not Allows(Config.CanBegin, Input.Position) then return end
 
+		if not Claim(Input, Config.Priority, Self.Cancel, Handle) then return end
+
 		Resizing = true
 		ActiveInput = Input
 		Hook(OnMove, OnEnd, Cancel)
@@ -879,8 +1024,10 @@ function UIGesture:MakeResizeable(Main, Handle, MinSize, MaxSize, Fn, Config)
 		StartAbsSize = Main.AbsoluteSize
 		StartAbsPos = Main.AbsolutePosition
 
-		local Angle = if Config.RespectRotation then math.rad(Main.AbsoluteRotation) else 0
-		Cos, Sin = math.cos(Angle), math.sin(Angle)
+		local ParentAngle = GetParentRotation(Main)
+		local Angle = if Config.RespectRotation then Main.AbsoluteRotation else ParentAngle
+		Cos, Sin = math.cos(math.rad(Angle)), math.sin(math.rad(Angle))
+		ShiftCos, ShiftSin = math.cos(math.rad(Angle - ParentAngle)), math.sin(math.rad(Angle - ParentAngle))
 
 		BoundLeft, BoundTop, BoundRight, BoundBottom = GetBounds(Bounds)
 
@@ -918,36 +1065,55 @@ function UIGesture:MakeResizeable(Main, Handle, MinSize, MaxSize, Fn, Config)
 	return Bind(Self, Conn, Main, Handle)
 end
 
-function UIGesture:MakeSwipeable(Main, Handle, Callback, Threshold, MaxTime, Direction, Config)
+function UIGesture:MakeSwipeable(Main, Handle, Fn, Config)
 	Main, Handle = Setup("Swipeable", Main, Handle)
 
-	Threshold = Threshold or 50
-	MaxTime = MaxTime or 0.5
+	Config = Config or {}
 
-	local Button = Config and Config.Button
+	local Threshold = Config.Threshold or 50
+	local MaxTime = Config.MaxTime or 0.5
+	local Direction = Config.Direction
+
+	local Button = Config.Button
 
 	local Swiping = false
 	local Locked = false
 	local ActiveInput, StartPos, StartTime
 
-	local OnEnd
+	local OnEnd, Cancel
+
+	local Priority = Config.Priority
 
 	local Conn = {}
 	local Self = {}
 
-	local function Cancel()
+	local function OnMove(Input)
+		if not IsDragMovement(Input, ActiveInput) or OsClock() - StartTime > MaxTime then return end
+
+		local Delta = Input.Position - StartPos
+
+		if Delta.Magnitude < Threshold then return end
+
+		local Heading = if MathAbs(Delta.X) > MathAbs(Delta.Y) then (if Delta.X > 0 then "Right" else "Left") else (if Delta.Y > 0 then "Down" else "Up")
+
+		if not Direction or Direction == Heading or (type(Direction) == "table" and table.find(Direction, Heading)) then
+			Claim(ActiveInput, Priority, Cancel, Handle)
+		end
+	end
+
+	function Cancel()
 		Swiping = false
 		ActiveInput = nil
-		Unhook(nil, OnEnd, Cancel)
+		Unhook(OnMove, OnEnd, Cancel)
 	end
 
 	Conn[1] = Handle.InputBegan:Connect(function(Input)
 		if Swiping or Locked or not IsPress(Input, Button) then return end
-		if not Allows(Config and Config.CanBegin, Input.Position) then return end
+		if not Allows(Config.CanBegin, Input.Position) then return end
 
 		Swiping = true
 		ActiveInput = Input
-		Hook(nil, OnEnd, Cancel)
+		Hook(if Priority then OnMove else nil, OnEnd, Cancel)
 		StartPos = Input.Position
 		StartTime = OsClock()
 	end)
@@ -956,6 +1122,8 @@ function UIGesture:MakeSwipeable(Main, Handle, Callback, Threshold, MaxTime, Dir
 		if Input ~= ActiveInput then return end
 
 		Cancel()
+
+		if Priority and Claims[Input] and Claims[Input].Cancel ~= Cancel then return end
 
 		local Elapsed = OsClock() - StartTime
 		if Elapsed <= MaxTime then
@@ -970,7 +1138,7 @@ function UIGesture:MakeSwipeable(Main, Handle, Callback, Threshold, MaxTime, Dir
 				end
 
 				if not Direction or Direction == Heading or (type(Direction) == "table" and table.find(Direction, Heading)) then
-					if Callback then Callback(Heading, Delta.Magnitude) end
+					if Fn then Fn(Heading, Delta.Magnitude) end
 				end
 			end
 		end
@@ -1048,6 +1216,8 @@ function UIGesture:MakeRotatable(Main, Handle, Fn, Config)
 		if Rotating or Locked or not IsPress(Input, Config.Button) then return end
 		if not Allows(Config.CanBegin, Input.Position) then return end
 
+		if not Claim(Input, Config.Priority, Self.Cancel, Handle) then return end
+
 		Rotating = true
 		ActiveInput = Input
 		Hook(OnMove, OnEnd, Cancel)
@@ -1090,17 +1260,17 @@ function UIGesture:MakeRotatable(Main, Handle, Fn, Config)
 	return Bind(Self, Conn, Main, Handle)
 end
 
-function UIGesture:MakeZoomable(Main, Handle, MinZoom, MaxZoom, ZoomStep, Fn, Config)
+function UIGesture:MakeZoomable(Main, Handle, Fn, Config)
 	assert(Main, "MakeZoomable: needs a GuiObject to scale")
 	assert(Handle, "MakeZoomable: needs a Handle GuiObject")
 
 	Handle.Active = true
 
-	MinZoom = MinZoom or 0.3
-	MaxZoom = MaxZoom or 1
-	ZoomStep = ZoomStep or 0.1
-
 	Config = Config or {}
+
+	local MinZoom = Config.MinZoom or 0.3
+	local MaxZoom = Config.MaxZoom or 1
+	local ZoomStep = Config.ZoomStep or 0.1
 
 	local ZoomToPointer = Config.ZoomToPointer
 	local Wheel = if Config.Wheel == nil then true else Config.Wheel
@@ -1188,21 +1358,24 @@ function UIGesture:MakeZoomable(Main, Handle, MinZoom, MaxZoom, ZoomStep, Fn, Co
 
 		if KeepInView then
 			local Position, Size = Handle.AbsolutePosition, Handle.AbsoluteSize
-			local EndX = Position.X + Size.X - NewAbsSize.X
-			local EndY = Position.Y + Size.Y - NewAbsSize.Y
+			local Extent = GetExtent(NewAbsSize, Main.AbsoluteRotation)
+			local LowX, HighX = Position.X + Extent.X / 2, Position.X + Size.X - Extent.X / 2
+			local LowY, HighY = Position.Y + Extent.Y / 2, Position.Y + Size.Y - Extent.Y / 2
 
-			DesiredAbsX = MathClamp(DesiredAbsX, MathMin(Position.X, EndX), MathMax(Position.X, EndX))
-			DesiredAbsY = MathClamp(DesiredAbsY, MathMin(Position.Y, EndY), MathMax(Position.Y, EndY))
+			DesiredAbsX = MathClamp(DesiredAbsX + NewAbsSize.X / 2, MathMin(LowX, HighX), MathMax(LowX, HighX)) - NewAbsSize.X / 2
+			DesiredAbsY = MathClamp(DesiredAbsY + NewAbsSize.Y / 2, MathMin(LowY, HighY), MathMax(LowY, HighY)) - NewAbsSize.Y / 2
 		end
 
 		local Anchor = Main.AnchorPoint
 		local SizeDelta = NewAbsSize - BaseAbsSize
 
+		local Move = RotateVector(Vector2New(DesiredAbsX - BaseAbsPos.X + SizeDelta.X / 2, DesiredAbsY - BaseAbsPos.Y + SizeDelta.Y / 2), -GetParentRotation(Main))
+
 		Main.Position = UDim2New(
 			BasePos.X.Scale,
-			BasePos.X.Offset + (DesiredAbsX - BaseAbsPos.X + Anchor.X * SizeDelta.X) / CachedParentScale,
+			BasePos.X.Offset + (Move.X + (Anchor.X - 0.5) * SizeDelta.X) / CachedParentScale,
 			BasePos.Y.Scale,
-			BasePos.Y.Offset + (DesiredAbsY - BaseAbsPos.Y + Anchor.Y * SizeDelta.Y) / CachedParentScale
+			BasePos.Y.Offset + (Move.Y + (Anchor.Y - 0.5) * SizeDelta.Y) / CachedParentScale
 		)
 
 		ContentScale.Scale = ClampedScale
@@ -1462,7 +1635,7 @@ function UIGesture:MakePannable(Main, Handle, Fn, Config)
 	local Overscroll = Config.Overscroll
 	local ActivationAxis = Config.ActivationAxis
 	local Snap = Config.Snap
-	local Threshold = Config.Threshold or (if ActivationAxis then 8 else 0)
+	local Threshold = Config.Threshold or (if ActivationAxis or Config.Priority then 8 else 0)
 
 	assert(not (type(Radius) == "table" and not LockAxis), "MakePannable: Radius table (Min/Max) requires LockAxis to be set")
 	assert(not (Snap and not LockAxis), "MakePannable: Snap requires LockAxis to be set")
@@ -1509,7 +1682,7 @@ function UIGesture:MakePannable(Main, Handle, Fn, Config)
 		return GetAncestorScale(if MoveMain then Main.Parent else Main)
 	end
 
-	local function ClampOffset(Offset)
+	local function ClampRadius(Offset)
 		if LockAxis == "X" or LockAxis == "Y" then
 			local Value = if LockAxis == "X" then Offset.X else Offset.Y
 			local HandleSize = (if LockAxis == "X" then Handle.AbsoluteSize.X else Handle.AbsoluteSize.Y) / PanScale
@@ -1568,6 +1741,29 @@ function UIGesture:MakePannable(Main, Handle, Fn, Config)
 		return Offset
 	end
 
+	local function ClampOffset(Offset)
+		local Result = ClampRadius(Offset)
+
+		if not (Config.KeepInView and MoveMain) then
+			return Result
+		end
+
+		local Angle = GetParentRotation(Main)
+		local Position, Extent = GetBox(Main)
+		local Base = Position + Extent / 2 - RotateVector(CurrentOffset * PanScale, Angle)
+		local Wanted = Base + RotateVector(Result * PanScale, Angle)
+		local Left, Top, Right, Bottom = GetBounds(if Main.Parent:IsA("GuiObject") then Main.Parent else "Screen")
+		local LowX, HighX = Left + Extent.X / 2, Right - Extent.X / 2
+		local LowY, HighY = Top + Extent.Y / 2, Bottom - Extent.Y / 2
+		local Clamped = Vector2New(MathClamp(Wanted.X, MathMin(LowX, HighX), MathMax(LowX, HighX)), MathClamp(Wanted.Y, MathMin(LowY, HighY), MathMax(LowY, HighY)))
+
+		if (Clamped - Wanted).Magnitude < 0.01 then
+			return Result
+		end
+
+		return RotateVector(Clamped - Base, -Angle) / PanScale
+	end
+
 	local function StopMomentum()
 		if MomentumConn then
 			MomentumConn:Disconnect()
@@ -1615,6 +1811,11 @@ function UIGesture:MakePannable(Main, Handle, Fn, Config)
 	end
 
 	local function Begin(Position)
+		if not Claim(ActiveInput, Config.Priority, Self.Cancel, Handle) then
+			Self:Cancel()
+			return
+		end
+
 		StopMomentum()
 		PanScale = GetScale()
 		Panning = true
@@ -1629,7 +1830,7 @@ function UIGesture:MakePannable(Main, Handle, Fn, Config)
 
 		if ClickToJump then
 			local ZeroAbsolutePos = if MoveMain then Main.AbsolutePosition + Main.AbsoluteSize / 2 - CurrentOffset * PanScale else Main.AbsolutePosition
-			local JumpOffset = ClampOffset((Vector2New(Position.X, Position.Y) - ZeroAbsolutePos) / PanScale)
+			local JumpOffset = ClampOffset(RotateVector(Vector2New(Position.X, Position.Y) - ZeroAbsolutePos, -GetParentRotation(Main)) / PanScale)
 
 			DragStartOffset = JumpOffset
 			LastOffset = JumpOffset
@@ -1750,7 +1951,7 @@ function UIGesture:MakePannable(Main, Handle, Fn, Config)
 
 		if Panning and Input == DragInput then
 			local Delta = Input.Position - DragStart
-			local Raw = DragStartOffset + Vector2New(Delta.X, Delta.Y) / PanScale
+			local Raw = DragStartOffset + RotateVector(Vector2New(Delta.X, Delta.Y), -GetParentRotation(Main)) / PanScale
 
 			if LockAxis then
 				Raw = if LockAxis == "X" then Vector2New(Raw.X, 0) else Vector2New(0, Raw.Y)
@@ -1791,6 +1992,8 @@ function UIGesture:MakePannable(Main, Handle, Fn, Config)
 			end
 
 			Begin(DragStart)
+
+			if not ActiveInput then return end
 		end
 
 		Panning = false
@@ -1930,11 +2133,13 @@ function UIGesture:MakePannable(Main, Handle, Fn, Config)
 	return Bind(Self, Conn, Main, Handle)
 end
 
-function UIGesture:MakeHoverable(Main, Handle, Callback, Config)
+function UIGesture:MakeHoverable(Main, Handle, Fn, Config)
 	Main, Handle = Setup("Hoverable", Main, Handle)
-	assert(Callback, "MakeHoverable: needs a Callback")
+	assert(Fn, "MakeHoverable: needs a Fn")
 
-	local Delay = Config and Config.Delay
+	Config = Config or {}
+
+	local Delay = Config.Delay
 
 	local Hovering = false
 	local HoverId = 0
@@ -1949,11 +2154,11 @@ function UIGesture:MakeHoverable(Main, Handle, Callback, Config)
 	local function Enter()
 		HoverId += 1
 
-		if not Allows(Config and Config.CanBegin, UserInputService:GetMouseLocation() - GuiService:GetGuiInset()) then return end
+		if not Allows(Config.CanBegin, UserInputService:GetMouseLocation() - GuiService:GetGuiInset()) then return end
 
 		if not Delay then
 			Hovering = true
-			Callback(true)
+			Fn(true)
 			return
 		end
 
@@ -1962,7 +2167,7 @@ function UIGesture:MakeHoverable(Main, Handle, Callback, Config)
 		task.delay(Delay, function()
 			if HoverId == Id and not Hovering then
 				Hovering = true
-				Callback(true)
+				Fn(true)
 			end
 		end)
 	end
@@ -1973,7 +2178,7 @@ function UIGesture:MakeHoverable(Main, Handle, Callback, Config)
 		if not Hovering then return end
 
 		Hovering = false
-		Callback(false)
+		Fn(false)
 	end
 
 	Conn[1] = Handle.MouseEnter:Connect(function()
@@ -2019,9 +2224,9 @@ function UIGesture:MakeHoverable(Main, Handle, Callback, Config)
 	return Bind(Self, Conn, Main, Handle)
 end
 
-function UIGesture:MakeLongPressable(Main, Handle, Callback, Config)
+function UIGesture:MakeLongPressable(Main, Handle, Fn, Config)
 	Main, Handle = Setup("LongPressable", Main, Handle)
-	assert(Callback, "MakeLongPressable: needs a Callback")
+	assert(Fn, "MakeLongPressable: needs a Fn")
 
 	Config = Config or {}
 
@@ -2065,7 +2270,7 @@ function UIGesture:MakeLongPressable(Main, Handle, Callback, Config)
 			DragInput = nil
 			Unhook(OnMove, OnEnd, Cancel)
 
-			Callback(0, GetPosition(Input), false, true, false)
+			Fn(0, GetPosition(Input), false, true, false)
 		end
 	end
 
@@ -2081,7 +2286,7 @@ function UIGesture:MakeLongPressable(Main, Handle, Callback, Config)
 		ActiveInput = nil
 		DragInput = nil
 
-		Callback(Count, Position, false, not Held, Held)
+		Fn(Count, Position, false, not Held, Held)
 	end
 
 	Conn[1] = Handle.InputBegan:Connect(function(Input)
@@ -2097,15 +2302,20 @@ function UIGesture:MakeLongPressable(Main, Handle, Callback, Config)
 
 		local Id = PressId
 
-		Callback(0, GetPosition(Input), true, false, false)
+		Fn(0, GetPosition(Input), true, false, false)
 
 		Spawn(function()
 			task.wait(HoldTime)
 
 			while Pressing and PressId == Id do
+				if not Claim(ActiveInput, Config.Priority, Cancel, Handle) then
+					Cancel()
+					break
+				end
+
 				Count += 1
 
-				Callback(Count, GetPosition(DragInput or ActiveInput), false, false, false)
+				Fn(Count, GetPosition(DragInput or ActiveInput), false, false, false)
 
 				if not RepeatInterval then
 					break
@@ -2124,7 +2334,7 @@ function UIGesture:MakeLongPressable(Main, Handle, Callback, Config)
 		DragInput = nil
 		Unhook(OnMove, OnEnd, Cancel)
 
-		Callback(Count, GetPosition(Input), false, false, true)
+		Fn(Count, GetPosition(Input), false, false, true)
 	end
 
 	function Self:SetLocked(Value)
@@ -2145,9 +2355,9 @@ function UIGesture:MakeLongPressable(Main, Handle, Callback, Config)
 	return Bind(Self, Conn, Main, Handle)
 end
 
-function UIGesture:MakeDoubleTappable(Main, Handle, Callback, Config)
+function UIGesture:MakeDoubleTappable(Main, Handle, Fn, Config)
 	Main, Handle = Setup("DoubleTappable", Main, Handle)
-	assert(Callback, "MakeDoubleTappable: needs a Callback")
+	assert(Fn, "MakeDoubleTappable: needs a Fn")
 
 	Config = Config or {}
 
@@ -2175,7 +2385,7 @@ function UIGesture:MakeDoubleTappable(Main, Handle, Callback, Config)
 		LastTapTime = nil
 		TapCount = 0
 
-		Callback(LastTapPos, false, true, Count, Reason)
+		Fn(LastTapPos, false, true, Count, Reason)
 	end
 
 	local function OnMove(Input)
@@ -2226,7 +2436,7 @@ function UIGesture:MakeDoubleTappable(Main, Handle, Callback, Config)
 			LastTapTime = nil
 			TapCount = 0
 
-			Callback(Position, Count == 1, false, Count)
+			Fn(Position, Count == 1, false, Count)
 			return
 		end
 
@@ -2234,7 +2444,7 @@ function UIGesture:MakeDoubleTappable(Main, Handle, Callback, Config)
 		LastTapTime = TapTime
 		LastTapPos = Position
 
-		Callback(Position, Count == 1, false, Count)
+		Fn(Position, Count == 1, false, Count)
 
 		task.delay(MaxInterval, function()
 			if LastTapTime == TapTime and not (ActiveInput and StartTime - TapTime <= MaxInterval) then
@@ -2361,9 +2571,9 @@ function UIGesture:MakeTwoFingerRotatable(Main, Handle, Fn, Config)
 	return Bind(Self, Conn, Main, Handle)
 end
 
-function UIGesture:MakeTwoFingerTappable(Main, Handle, Callback, Config)
+function UIGesture:MakeTwoFingerTappable(Main, Handle, Fn, Config)
 	Main, Handle = Setup("TwoFingerTappable", Main, Handle)
-	assert(Callback, "MakeTwoFingerTappable: needs a Callback")
+	assert(Fn, "MakeTwoFingerTappable: needs a Fn")
 
 	Config = Config or {}
 
@@ -2427,7 +2637,7 @@ function UIGesture:MakeTwoFingerTappable(Main, Handle, Callback, Config)
 		if OsClock() - StartTime <= MaxHoldTime then
 			local Mid = (StartPositions[1] + StartPositions[2]) / 2
 
-			Callback(Vector2New(Mid.X, Mid.Y))
+			Fn(Vector2New(Mid.X, Mid.Y))
 		end
 	end
 
@@ -2473,7 +2683,7 @@ function UIGesture:MakeTwoFingerPannable(Main, Handle, Fn, Config)
 	local Locked = false
 	local Touches = {}
 	local StartMid, StartPos, StartScale, LastOffset
-	local MinX, MinY, MaxX, MaxY
+	local StartBox, StartExtent
 
 	local OnEnd, OnFocus
 
@@ -2488,13 +2698,7 @@ function UIGesture:MakeTwoFingerPannable(Main, Handle, Fn, Config)
 		StartScale = GetAncestorScale(Main.Parent)
 		LastOffset = Vector2.zero
 
-		local Left, Top, Right, Bottom = GetBounds(Bounds)
-		local Position, Size = Main.AbsolutePosition, Main.AbsoluteSize
-
-		MinX = MathMin(Left - Position.X, 0)
-		MinY = MathMin(Top - Position.Y, 0)
-		MaxX = MathMax(Right - Position.X - Size.X, 0)
-		MaxY = MathMax(Bottom - Position.Y - Size.Y, 0)
+		StartBox, StartExtent = GetBox(Main)
 
 		if Fn then Fn(LastOffset, true) end
 	end
@@ -2512,14 +2716,21 @@ function UIGesture:MakeTwoFingerPannable(Main, Handle, Fn, Config)
 		if not Panning then return end
 
 		local Offset = GetMid(Touches) - StartMid
-		LastOffset = Vector2New(MathClamp(Offset.X, MinX, MaxX), MathClamp(Offset.Y, MinY, MaxY))
+		local Left, Top, Right, Bottom = GetBounds(Bounds)
+
+		LastOffset = Vector2New(
+			MathClamp(Offset.X, MathMin(Left - StartBox.X, 0), MathMax(Right - StartBox.X - StartExtent.X, 0)),
+			MathClamp(Offset.Y, MathMin(Top - StartBox.Y, 0), MathMax(Bottom - StartBox.Y - StartExtent.Y, 0))
+		)
 
 		if MoveMain then
+			local Move = RotateVector(LastOffset, -GetParentRotation(Main))
+
 			Main.Position = UDim2New(
 				StartPos.X.Scale,
-				StartPos.X.Offset + LastOffset.X / StartScale,
+				StartPos.X.Offset + Move.X / StartScale,
 				StartPos.Y.Scale,
-				StartPos.Y.Offset + LastOffset.Y / StartScale
+				StartPos.Y.Offset + Move.Y / StartScale
 			)
 		end
 
